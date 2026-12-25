@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print Orders</title>
+<style>
+  :root { --ink:#14222e; --mute:#5f6e7b; --line:#e1e6ec; --brand:#163a5a;
+    --good:#0ca30c; --warn:#fab219; --bad:#d03b3b; --extra:#2a78d6; --dmg:#7b4bb7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, Arial, sans-serif; background: #eef1f5; color: var(--ink); font-size: 16px; }
+  header { position: sticky; top: 0; background: linear-gradient(135deg, #163a5a, #24608f); color: #fff; padding: 14px 16px; z-index: 3; box-shadow: 0 2px 8px #0003; }
+  header b { font-size: 19px; display: block; }
+  header span { font-size: 12px; opacity: .8; }
+  nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: #fff; border-top: 1px solid var(--line); z-index: 4; padding-bottom: env(safe-area-inset-bottom); }
+  nav button { flex: 1; border: 0; background: none; border-radius: 0; padding: 7px 2px 8px; font-size: 12px; color: var(--mute); }
+  nav button i { display: block; font-style: normal; font-size: 21px; line-height: 1.3; }
+  nav button.on { color: var(--brand); font-weight: 700; box-shadow: inset 0 3px var(--brand); }
+  main { padding: 12px 12px 160px; max-width: 680px; margin: auto; }
+  input, button, select { font: inherit; border-radius: 10px; border: 1px solid #c8d0d9; padding: 11px 12px; background: #fff; color: var(--ink); }
+  input, select { width: 100%; }
+  button { cursor: pointer; }
+  button.main { background: var(--brand); color: #fff; border-color: var(--brand); font-weight: 700; width: 100%; }
+  .card { background: #fff; border-radius: 14px; padding: 12px; margin-top: 10px; box-shadow: 0 1px 4px #14222e1f; border-left: 5px solid transparent; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  .grow { flex: 1; min-width: 0; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .thumb { width: 66px; height: 66px; object-fit: cover; border-radius: 10px; background: #e8ebef; flex: none; }
+  .small { font-size: 13px; color: var(--mute); }
+  .qty { width: 92px; flex: none; text-align: center; font-weight: 700; }
+  .gap { margin-top: 10px; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; margin-top: 10px; padding-bottom: 2px; }
+  .chips button { flex: none; padding: 7px 14px; font-size: 14px; border-radius: 99px; }
+  .chips button.on { background: var(--brand); color: #fff; }
+  .brand { margin: 18px 2px 0; font-weight: 700; color: var(--brand); }
+  .chosen { border-left-color: var(--brand); background: #f3f8fd; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+  .pill.done { background: #e2f5e2; color: #076107; } .pill.pending { background: #fff1d1; color: #7a5200; }
+  .pill.short { background: #fbe3e3; color: #a42222; } .pill.extra { background: #e2eefc; color: #15569f; }
+  .pill.dmg { background: #efe6fa; color: #5a2f92; } .pill.off { background: #e8ebef; color: var(--mute); }
+  .s-done { border-left-color: var(--good); } .s-pending { border-left-color: var(--warn); } .s-short { border-left-color: var(--bad); }
+  .s-extra { border-left-color: var(--extra); } .s-off { border-left-color: #aab3bd; }
+  .meter { height: 8px; background: #e3e8ee; border-radius: 99px; overflow: hidden; margin: 7px 0 2px; }
+  .meter div { height: 100%; background: var(--good); border-radius: 99px; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .tile { background: #fff; border-radius: 14px; padding: 12px; box-shadow: 0 1px 4px #14222e1f; border-top: 4px solid var(--brand); }
+  .tile b { display: block; font-size: 24px; margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 14px; overflow: hidden; margin-top: 10px; font-size: 13px; box-shadow: 0 1px 4px #14222e1f; }
+  th { background: #e4ebf3; text-align: right; padding: 9px 6px; font-size: 12px; }
+  td { text-align: right; padding: 9px 6px; border-top: 1px solid var(--line); vertical-align: top; font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; padding-left: 10px; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 62px; padding: 8px 12px; z-index: 3; }
+  .bar button { box-shadow: 0 3px 12px #0004; }
+  #msg { position: fixed; left: 12px; right: 12px; bottom: 130px; background: var(--ink); color: #fff; padding: 12px; border-radius: 10px; display: none; z-index: 6; }
+</style>
+</head>
+<body>
+<header><b>Print Orders</b><span>DB Sales Corporation</span></header>
+<main id="main"></main>
+<div id="bar"></div>
+<nav id="nav"></nav>
+<div id="msg"></div>
+<script>
+// Only for the separately hosted copy: paste your web app link (ends in /exec) between the quotes.
+var API_URL = '';
+
+var S = { pin: '', role: '', products: [], orders: [], tab: '', cart: {}, printer: 'NAMO', search: '', brand: '', onlyChosen: false,
+          open: null, entry: {}, editing: false, done: false, f: { from: '', to: '', brand: '', printer: '', q: '', only: '', source: '', preset: 'all' }, debit: null, pdf: null, busy: false, orderReq: '', receiveReq: '' };
+var main = document.getElementById('main');
+
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function img(id) {
+  return id ? '<img class="thumb" loading="lazy" referrerpolicy="no-referrer" src="https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w200" alt="">'
+            : '<div class="thumb"></div>';
+}
+function meters(p, n) { return n > 0 ? p.meterPerSheet * n + (n - 1) * (0.5 / 39) : 0; }
+function toast(text) {
+  var m = document.getElementById('msg');
+  m.textContent = text; m.style.display = 'block';
+  clearTimeout(m.t); m.t = setTimeout(function () { m.style.display = 'none'; }, 4000);
+}
+function call(name, args, done) {
+  if (S.busy) return;
+  S.busy = true; toast('Please wait…');
+  var ok = function (r) { S.busy = false; document.getElementById('msg').style.display = 'none'; done(r); };
+  var fail = function (e) { S.busy = false; toast(e.message.replace(/^Error: /, '')); };
+  if (window.google && google.script) {
+    var run = google.script.run.withSuccessHandler(ok).withFailureHandler(fail);
+    return run[name].apply(run, args);
+  }
+  if (!API_URL) return fail(new Error('The web app link has not been added to this page yet'));
+  // No cookies are sent, so the Google accounts on the phone make no difference.
+  fetch(API_URL, { method: 'POST', credentials: 'omit', body: JSON.stringify({ fn: name, args: args }) })
+    .then(function (r) { return r.json(); })
+    .then(function (r) { if (r.ok) ok(r.result); else fail(new Error(r.error)); },
+          function () { fail(new Error('Could not reach the app. Check your internet and try again.')); });
+}
+
+function login() {
+  var pin = document.getElementById('pin').value.trim();
+  call('load', [pin], function (r) {
+    S.pin = pin; S.role = r.role; S.products = r.products; S.orders = r.orders;
+    try { localStorage.setItem('pin', pin); } catch (e) {}
+    S.tab = r.role === 'owner' ? 'new' : 'receive';
+    render();
+  });
+}
+function go(tab) { S.tab = tab; S.editing = false; S.open = null; S.pdf = null; S.debit = null; S.entry = {}; render(); scrollTo(0, 0); }
+
+function render() {
+  var tabs = S.role === 'owner' ? [['new', '🛒', 'New order'], ['receive', '📦', 'Receive'], ['orders', '📄', 'Orders'], ['dash', '📊', 'Dashboard']]
+    : S.role ? [['receive', '📦', 'Receive']] : [];
+  var nav = document.getElementById('nav');
+  nav.style.display = tabs.length ? 'flex' : 'none';
+  nav.innerHTML = tabs.map(function (t) {
+    return '<button class="' + (S.tab === t[0] ? 'on' : '') + '" onclick="go(\'' + t[0] + '\')"><i>' + t[1] + '</i>' + t[2] + '</button>';
+  }).join('');
+  document.getElementById('bar').innerHTML = '';
+  if (!S.role) return renderLogin();
+  if (S.tab === 'new') return renderNew();
+  if (S.tab === 'dash') return renderDash();
+  if (S.open && S.editing) return renderEdit();
+  if (S.open) return S.tab === 'receive' ? renderReceive() : renderOrder();
+  renderList();
+}
+
+function renderLogin() {
+  main.innerHTML = '<div class="card"><p>Enter your PIN</p><input id="pin" type="password" inputmode="numeric">' +
+    '<button class="main gap" onclick="login()">Open</button></div>';
+  try { document.getElementById('pin').value = localStorage.getItem('pin') || ''; } catch (e) {}
+}
+
+/* ---------- New order ---------- */
+function renderNew() {
+  main.innerHTML = '<div class="small">Printer</div><input value="' + esc(S.printer) + '" oninput="S.printer=this.value">' +
+    '<input class="gap" type="search" placeholder="Filter the list (optional)" value="' + esc(S.search) + '" oninput="S.search=this.value;renderProducts()">' +
+    '<div class="chips" id="chips"></div><div id="list"></div>';
+  renderChips();
+  renderProducts();
+  renderTotal();
+}
+function brands() {
+  return S.products.map(function (p) { return p.brand; }).filter(function (b, i, all) { return b && all.indexOf(b) === i; });
+}
+function renderChips() {
+  var chip = function (on, action, label) {
+    return '<button class="' + (on ? 'on' : '') + '" onclick="' + action + '">' + esc(label) + '</button>';
+  };
+  document.getElementById('chips').innerHTML =
+    chip(!S.brand && !S.onlyChosen, "pick('',false)", 'All') + chip(S.onlyChosen, "pick('',true)", 'Selected') +
+    brands().map(function (b, i) { return chip(S.brand === b, 'pick(' + i + ',false)', b); }).join('');
+}
+function pick(i, onlyChosen) {
+  S.brand = i === '' ? '' : brands()[i];
+  S.onlyChosen = onlyChosen;
+  renderChips();
+  renderProducts();
+}
+function renderProducts() {
+  var words = S.search.toLowerCase().split(/\s+/).filter(Boolean);
+  var shown = S.products.filter(function (p) {
+    if (S.onlyChosen && !S.cart[p.key]) return false;
+    if (S.brand && p.brand !== S.brand) return false;
+    var text = (p.name + ' ' + p.shortName + ' ' + p.brand).toLowerCase();
+    return words.every(function (w) { return text.indexOf(w) >= 0; });
+  });
+  var lastBrand = null;
+  document.getElementById('list').innerHTML = shown.map(function (p) {
+    var i = S.products.indexOf(p), c = S.cart[p.key] || {}, usable = p.meterPerSheet && p.pcsPerSheet;
+    var heading = p.brand !== lastBrand ? '<div class="brand">' + esc(p.brand || 'No brand') + '</div>' : '';
+    lastBrand = p.brand;
+    return heading + '<div class="card' + (c.sheets ? ' chosen' : '') + '" id="card' + i + '"><div class="row">' + img(p.image) +
+      '<div class="grow"><div>' + esc(p.name) + '</div>' +
+      '<div class="small" id="info' + i + '">' + (usable ? info(p, c.sheets) : 'Cannot order: meter or pieces per sheet missing in sheet') + '</div></div>' +
+      (usable ? '<input class="qty" type="number" inputmode="numeric" min="1" placeholder="Sheets" value="' + esc(c.sheets || '') + '" oninput="setSheets(' + i + ',this.value)">' : '') +
+      '</div><input class="gap" id="note' + i + '" style="display:' + (c.sheets ? 'block' : 'none') + '" placeholder="Comment (optional)" value="' +
+      esc(c.comment || '') + '" oninput="setComment(' + i + ',this.value)"></div>';
+  }).join('') || '<p class="small">Nothing to show.</p>';
+}
+function setComment(i, v) {
+  var c = S.cart[S.products[i].key];
+  if (c) { c.comment = v; S.orderReq = ''; }
+}
+function info(p, sheets) {
+  var n = Number(sheets);
+  return n > 0 ? Math.round(n * p.pcsPerSheet) + ' pieces · ' + Math.round(meters(p, n)) + ' m'
+               : p.pcsPerSheet + ' pc/sheet · ' + p.meterPerSheet + ' m/sheet';
+}
+function setSheets(i, v) {
+  var p = S.products[i];
+  if (v) { S.cart[p.key] = S.cart[p.key] || { comment: '' }; S.cart[p.key].sheets = v; }
+  else delete S.cart[p.key];
+  S.orderReq = '';
+  // Only update text, so the keyboard stays open while typing.
+  document.getElementById('info' + i).textContent = info(p, v);
+  document.getElementById('card' + i).className = v ? 'card chosen' : 'card';
+  document.getElementById('note' + i).style.display = v ? 'block' : 'none';
+  if (!v) document.getElementById('note' + i).value = '';
+  renderTotal();
+}
+function renderTotal() {
+  var total = 0, count = 0;
+  S.products.forEach(function (p) {
+    if (S.cart[p.key]) { count++; total += meters(p, Number(S.cart[p.key].sheets)); }
+  });
+  document.getElementById('bar').innerHTML = count ? '<div class="bar"><button class="main" onclick="save()">Save order: ' +
+    count + ' product' + (count > 1 ? 's' : '') + ', approx. ' + Math.round(total * 1.1) + ' m</button></div>' : '';
+}
+function save() {
+  var lines = S.products.filter(function (p) { return S.cart[p.key]; }).map(function (p) {
+    return { key: p.key, sheets: Number(S.cart[p.key].sheets), comment: S.cart[p.key].comment };
+  });
+  if (!confirm('Save this order for ' + S.printer + '?')) return;
+  S.orderReq = S.orderReq || uid();
+  call('createOrder', [S.pin, { requestId: S.orderReq, printer: S.printer, lines: lines }], function (r) {
+    S.orders = r.orders; S.cart = {}; S.search = ''; S.orderReq = '';
+    S.tab = 'orders'; S.open = r.orderNo; S.pdf = null; render();
+  });
+}
+
+/* ---------- Shared order helpers ---------- */
+function totals(o) {
+  var t = { expected: 0, received: 0, damaged: 0, short: 0, extra: 0 };
+  o.lines.forEach(function (l) {
+    var in_ = l.received + l.damaged;
+    t.expected += l.expected; t.received += l.received; t.damaged += l.damaged;
+    if (in_ < l.expected) t.short += l.expected - in_; else t.extra += in_ - l.expected;
+  });
+  return t;
+}
+function pill(kind, text) { return '<span class="pill ' + kind + '">' + text + '</span>'; }
+/* Amber = still to come, red = closed short, green = complete, blue = extra. */
+function state(short, extra, status) {
+  if (status === 'Unverified') return { kind: 'off', text: 'No receipt record' };
+  if (status === 'Cancelled') return { kind: 'off', text: 'Cancelled' };
+  if (short > 0) return status === 'Open' ? { kind: 'pending', text: short + ' pending' } : { kind: 'short', text: short + ' short' };
+  if (extra > 0) return { kind: 'extra', text: extra + ' extra' };
+  return { kind: 'done', text: 'Complete' };
+}
+function progress(got, expected) {
+  return '<div class="meter"><div style="width:' + Math.min(100, expected ? got / expected * 100 : 0) + '%"></div></div>';
+}
+function currentOrder() { return S.orders.filter(function (x) { return x.no === S.open; })[0]; }
+function openOrder(i) {
+  S.editing = S.tab === 'receive' && S.orders[i].status === 'Closed';
+  S.open = S.orders[i].no; S.pdf = null; S.entry = {}; S.receiveReq = ''; render(); scrollTo(0, 0); }
+
+/* ---------- Order list (used by Receive and Orders) ---------- */
+function renderList() {
+  var receiving = S.tab === 'receive';
+  var list = S.orders.filter(function (o) { return !receiving || o.status === (S.done ? 'Closed' : 'Open'); });
+  var chip = function (done, label) {
+    return '<button class="' + (S.done === done ? 'on' : '') + '" onclick="S.done=' + done + ';render()">' + label + '</button>';
+  };
+  main.innerHTML = (receiving ? '<div class="chips">' + chip(false, 'Waiting for delivery') + chip(true, 'Already received') + '</div>' : '') +
+  '<div class="small gap">' + (!receiving ? 'All orders, newest first' : S.done ? 'Tap an order to add damage found later or fix a count' : 'Tap the order that has arrived') + '</div>' +
+  (list.map(function (o) {
+    var t = totals(o), st = state(t.short, t.extra, o.status), i = S.orders.indexOf(o);
+    return '<div class="card s-' + st.kind + '" onclick="openOrder(' + i + ')"><div class="row"><b class="grow">' + esc(o.no) + '</b>' +
+      pill(st.kind, st.text) + '</div><div class="small">' + esc(o.date) + ' · ' + o.lines.length + ' product' + (o.lines.length > 1 ? 's' : '') + (o.old ? ' · old record' : '') + '</div>' +
+      progress(t.received + t.damaged, t.expected) + '<div class="small">' + (t.received + t.damaged) + ' of ' + t.expected + ' pieces in' +
+      (t.damaged ? ' · ' + pill('dmg', t.damaged + ' damaged') : '') + '</div>' +
+      (receiving ? '' : '<button class="gap" onclick="event.stopPropagation();reprint(' + i + ')">📄 PDF for printer</button>') + '</div>';
+  }).join('') || '<p class="small">No orders here yet.</p>') +
+  (!receiving ? '<button class="gap" onclick="importOld()">⬇️ Bring in old orders from the sheet</button>' : '');
+}
+function importOld() {
+  if (!confirm('Copy orders since 05 Aug and their receipts into the app? Your old tabs are not changed.')) return;
+  call('importOld', [S.pin], function (r) {
+    S.orders = r.orders; render();
+    toast(r.lines ? 'Added ' + r.lines + ' lines in ' + r.added + ' orders' + (r.skipped ? '. Skipped ' + r.skipped : '') : 'Nothing new to add');
+  });
+}
+
+/* ---------- Receive: entry only ---------- */
+var REASONS = ['Print misaligned', 'Colour fault', 'Stains or marks', 'Fabric torn', 'Wrong print', 'Other'];
+function renderReceive() {
+  var o = currentOrder();
+  if (!o || o.status !== 'Open') { S.open = null; return render(); }
+  main.innerHTML = '<button onclick="go(S.tab)">‹ Back</button><div class="card"><b>' + esc(o.no) + '</b><div class="small">' +
+    esc(o.date) + ' · ' + esc(o.printer) + '. Enter this delivery only.</div></div>' +
+    o.lines.map(function (l, i) {
+      var left = Math.max(0, l.expected - l.received - l.damaged), e = S.entry[l.key] || {};
+      var st = state(left, l.received + l.damaged - l.expected, o.status);
+      var field = function (name, label) {
+        return '<div><div class="small">' + label + '</div><input type="number" inputmode="numeric" class="' + name + '" value="' + esc(e[name] || '') +
+          '" oninput="enter(' + i + ',\'' + name + '\',this.value)"></div>';
+      };
+      return '<div class="card s-' + st.kind + '"><div class="row">' + img(l.image) + '<div class="grow"><div>' + esc(l.name) + '</div>' +
+        '<div class="small">Ordered ' + l.expected + ' pieces</div>' + pill(st.kind, st.text) + '</div></div>' +
+        '<div class="two">' + field('good', '✅ Good pieces') + field('damaged', '⚠️ Damaged pieces') + '</div>' +
+        '<select class="gap" id="why' + i + '" style="display:' + (Number(e.damaged) > 0 ? 'block' : 'none') + '" onchange="enter(' + i +
+        ',\'reason\',this.value)"><option value="">What is wrong?</option>' + REASONS.map(function (r) {
+          return '<option' + (e.reason === r ? ' selected' : '') + '>' + r + '</option>';
+        }).join('') + '</select></div>';
+    }).join('') + '<p class="small">Count each damaged piece under Damaged only, not under Good. To fix a mistake, enter a minus number.</p>';
+  document.getElementById('bar').innerHTML = '<div class="bar"><button class="main" onclick="saveReceipt()">Save this delivery</button></div>';
+}
+function enter(i, field, value) {
+  var key = currentOrder().lines[i].key;
+  S.entry[key] = S.entry[key] || {};
+  S.entry[key][field] = value;
+  S.receiveReq = '';
+  if (field === 'damaged') document.getElementById('why' + i).style.display = Number(value) > 0 ? 'block' : 'none';
+}
+function saveReceipt() {
+  var lines = Object.keys(S.entry).map(function (k) {
+    var e = S.entry[k];
+    return { key: k, good: Number(e.good || 0), damaged: Number(e.damaged || 0), reason: e.reason || '' };
+  }).filter(function (l) { return l.good || l.damaged; });
+  if (!lines.length) return toast('Enter at least one quantity');
+  if (lines.some(function (l) { return l.damaged > 0 && !l.reason; })) return toast('Choose what is wrong for the damaged pieces');
+  var good = lines.reduce(function (a, l) { return a + l.good; }, 0);
+  var damaged = lines.reduce(function (a, l) { return a + l.damaged; }, 0);
+  if (!confirm('Save ' + good + ' good and ' + damaged + ' damaged pieces against ' + S.open + '?')) return;
+  S.receiveReq = S.receiveReq || uid();
+  call('receive', [S.pin, { requestId: S.receiveReq, orderNo: S.open, lines: lines }], function (r) {
+    S.orders = r.orders; S.entry = {}; S.receiveReq = ''; render(); toast('Saved');
+  });
+}
+
+/* ---------- Edit receiving: damage found later, or a wrong count ---------- */
+function startEdit() { S.editing = true; S.entry = {}; S.receiveReq = ''; render(); scrollTo(0, 0); }
+function stopEdit() { S.editing = false; S.entry = {}; if (S.tab === 'receive') S.open = null; render(); }
+function edited(l) {
+  return S.entry[l.key] || { good: String(l.received), damaged: String(l.damaged), reason: '' };
+}
+function renderEdit() {
+  var o = currentOrder();
+  if (!o) { S.open = null; S.editing = false; return render(); }
+  main.innerHTML = '<button onclick="stopEdit()">‹ Back</button><div class="card"><b>Edit receiving: ' + esc(o.no) + '</b>' +
+    '<div class="small">These are the totals so far. Type the total damaged and Good adjusts by itself.</div></div>' +
+    o.lines.map(function (l, i) {
+      var e = edited(l);
+      var field = function (name, label) {
+        return '<div><div class="small">' + label + '</div><input type="number" inputmode="numeric" min="0" id="' + name + i + '" class="' + name +
+          '" value="' + esc(e[name]) + '" oninput="change(' + i + ',\'' + name + '\',this.value)"></div>';
+      };
+      return '<div class="card"><div class="row">' + img(l.image) + '<div class="grow"><div>' + esc(l.name) + '</div>' +
+        '<div class="small">Ordered ' + l.expected + ' pieces</div></div></div><div class="two">' +
+        field('good', '✅ Good in total') + field('damaged', '⚠️ Damaged in total') + '</div>' +
+        '<select class="gap" id="why' + i + '" style="display:' + (Number(e.damaged) > l.damaged ? 'block' : 'none') + '" onchange="change(' + i +
+        ',\'reason\',this.value)"><option value="">What is wrong?</option>' + REASONS.map(function (r) {
+          return '<option' + (e.reason === r ? ' selected' : '') + '>' + r + '</option>';
+        }).join('') + '</select></div>';
+    }).join('');
+  document.getElementById('bar').innerHTML = '<div class="bar"><button class="main" onclick="saveEdit()">Save changes</button></div>';
+}
+function change(i, field, value) {
+  var l = currentOrder().lines[i], e = edited(l);
+  e[field] = value;
+  if (field === 'damaged') {
+    // The delivery itself did not change, so damage comes out of the good pieces.
+    e.good = String(Math.max(0, l.received + l.damaged - Number(value)));
+    document.getElementById('good' + i).value = e.good;
+    document.getElementById('why' + i).style.display = Number(value) > l.damaged ? 'block' : 'none';
+  }
+  S.entry[l.key] = e;
+  S.receiveReq = '';
+}
+function saveEdit() {
+  var lines = currentOrder().lines.map(function (l) {
+    var e = edited(l);
+    return { key: l.key, good: Number(e.good || 0) - l.received, damaged: Number(e.damaged || 0) - l.damaged, reason: e.reason };
+  }).filter(function (l) { return l.good || l.damaged; });
+  if (!lines.length) return toast('Nothing has changed');
+  if (lines.some(function (l) { return l.damaged > 0 && !l.reason; })) return toast('Choose what is wrong for the damaged pieces');
+  if (!confirm('Save these changes to ' + S.open + '?')) return;
+  S.receiveReq = S.receiveReq || uid();
+  call('receive', [S.pin, { requestId: S.receiveReq, orderNo: S.open, correction: true, lines: lines }], function (r) {
+    S.orders = r.orders; S.receiveReq = ''; stopEdit(); toast('Saved');
+  });
+}
+
+/* ---------- Orders: PDF and status ---------- */
+function reprint(i) { openOrder(i); makePdf(); }
+function renderOrder() {
+  var o = currentOrder();
+  if (!o) { S.open = null; return render(); }
+  var html = '<button onclick="go(S.tab)">‹ Back</button><div class="card"><b>' + esc(o.no) + '</b> ' +
+    pill(o.status === 'Open' ? 'pending' : o.status === 'Closed' ? 'done' : 'off', esc(o.status)) +
+    '<div class="small">' + esc(o.date) + ' · ' + esc(o.printer) + '</div></div>';
+  html += S.pdf ? '<button class="main gap" onclick="sharePdf(S.pdf)">📤 Share PDF</button><p><a href="' + esc(S.pdf.url) + '" target="_blank">Open PDF in Drive</a></p>'
+                : '<button class="main gap" onclick="makePdf()">📄 Create PDF for printer</button>';
+  html += o.lines.map(function (l) {
+    var in_ = l.received + l.damaged, st = state(l.expected - in_, in_ - l.expected, o.status);
+    return '<div class="card s-' + st.kind + '"><div class="row">' + img(l.image) + '<div class="grow"><div>' + esc(l.name) + '</div>' +
+      '<div class="small">' + l.sheets + ' sheets = ' + l.expected + ' pieces · ' + Math.round(l.meters) + ' m</div>' +
+      pill(st.kind, st.text) + (l.damaged ? ' ' + pill('dmg', l.damaged + ' damaged') : '') +
+      (l.comment ? '<div class="small">Note: ' + esc(l.comment) + '</div>' : '') + '</div></div></div>';
+  }).join('');
+  if (o.status === 'Open' || o.status === 'Closed') html += '<button class="gap" onclick="startEdit()">✏️ Edit receiving / add damage</button><br>';
+  html += o.status === 'Open'
+    ? '<button class="gap" onclick="status(\'Closed\')">Close (accept shortage)</button> <button class="gap" onclick="status(\'Cancelled\')">Cancel order</button>'
+    : '<button class="gap" onclick="status(\'Open\')">Reopen</button>';
+  main.innerHTML = html;
+}
+function status(value) {
+  if (!confirm('Mark ' + S.open + ' as ' + value + '?')) return;
+  call('setStatus', [S.pin, S.open, value], function (r) { S.orders = r.orders; render(); });
+}
+
+/* ---------- Dashboard ---------- */
+var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function iso(d) {
+  var p = d.split(' ');
+  return p[2] + '-' + ('0' + (MONTHS.indexOf(p[1].slice(0, 3)) + 1)).slice(-2) + '-' + p[0];
+}
+function brandOf(key) {
+  var p = S.products.filter(function (x) { return x.key === key; })[0];
+  return p ? p.brand : '';
+}
+function unique(list) { return list.filter(function (v, i) { return v && list.indexOf(v) === i; }); }
+function options(values, chosen, all) {
+  return '<option value="">' + all + '</option>' + values.map(function (v) {
+    return '<option' + (v === chosen ? ' selected' : '') + '>' + esc(v) + '</option>';
+  }).join('');
+}
+function counts(o) { return o.status === 'Open' || o.status === 'Closed'; }
+var PRESETS = [['all', 'All time'], ['today', 'Today'], ['yesterday', 'Yesterday'], ['7', 'Last 7 days'],
+  ['30', 'Last 30 days'], ['month', 'This month'], ['lastmonth', 'Last month']];
+function dayText(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function preset(name) {
+  var now = new Date(), y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  var back = function (n) { return new Date(y, m, d - n); };
+  var range = {
+    all: ['', ''], today: [back(0), back(0)], yesterday: [back(1), back(1)], '7': [back(6), back(0)], '30': [back(29), back(0)],
+    month: [new Date(y, m, 1), back(0)], lastmonth: [new Date(y, m - 1, 1), new Date(y, m, 0)]
+  }[name];
+  S.f.preset = name;
+  S.f.from = range[0] && dayText(range[0]);
+  S.f.to = range[1] && dayText(range[1]);
+  renderDash();
+}
+function renderDash() {
+  var f = S.f, live = S.orders.filter(counts);
+  var brandList = unique([].concat.apply([], live.map(function (o) { return o.lines.map(function (l) { return brandOf(l.key); }); })));
+  var set = function (k) { return 'onchange="S.f.' + k + '=this.value;' + (k === 'from' || k === 'to' ? 'S.f.preset=0;renderDash()' : 'dashData()') + '"'; };
+  main.innerHTML = '<div class="chips">' + PRESETS.map(function (p) {
+      return '<button class="' + (f.preset === p[0] ? 'on' : '') + '" onclick="preset(\'' + p[0] + '\')">' + p[1] + '</button>';
+    }).join('') + '</div><div class="two gap"><div><div class="small">Ordered from</div><input type="date" value="' + f.from + '" ' + set('from') + '></div>' +
+    '<div><div class="small">to</div><input type="date" value="' + f.to + '" ' + set('to') + '></div>' +
+    '<select ' + set('brand') + '>' + options(brandList, f.brand, 'All brands') + '</select>' +
+    '<select ' + set('printer') + '>' + options(unique(live.map(function (o) { return o.printer; })), f.printer, 'All printers') + '</select></div>' +
+    '<select class="gap" ' + set('source') + '>' + [['', 'New and old orders'], ['app', 'App orders only'], ['old', 'Old records only']].map(function (x) {
+      return '<option value="' + x[0] + '"' + (f.source === x[0] ? ' selected' : '') + '>' + x[1] + '</option>';
+    }).join('') + '</select>' +
+    '<input class="gap" type="search" placeholder="Product name" value="' + esc(f.q) + '" oninput="S.f.q=this.value;dashData()">' +
+    '<div class="chips" id="only"></div><div id="dash"></div>';
+  dashData();
+}
+function onlyShow(v) { S.f.only = v; dashData(); }
+function dashData() {
+  var f = S.f, byName = {}, rows = [];
+  var m = { ordered: 0, received: 0, pending: 0, short: 0, damaged: 0 };
+  var words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
+  S.orders.forEach(function (o) {
+    var day = iso(o.date);
+    if (!counts(o) || (f.source && (f.source === 'old') !== o.old) || (f.from && day < f.from) || (f.to && day > f.to) || (f.printer && o.printer !== f.printer)) return;
+    o.lines.forEach(function (l) {
+      var text = (l.name + ' ' + l.shortName).toLowerCase();
+      if (f.brand && brandOf(l.key) !== f.brand) return;
+      if (!words.every(function (w) { return text.indexOf(w) >= 0; })) return;
+      var r = byName[l.key];
+      if (!r) { r = byName[l.key] = { name: l.name, expected: 0, received: 0, damaged: 0, pending: 0, short: 0, extra: 0 }; rows.push(r); }
+      var in_ = l.received + l.damaged, gap = l.expected - in_, per = l.expected ? l.meters / l.expected : 0;
+      r.expected += l.expected; r.received += l.received; r.damaged += l.damaged;
+      if (gap > 0) r[o.status === 'Open' ? 'pending' : 'short'] += gap; else r.extra -= gap;
+      m.ordered += l.meters; m.received += in_ * per; m.damaged += l.damaged * per;
+      if (gap > 0) m[o.status === 'Open' ? 'pending' : 'short'] += gap * per;
+    });
+  });
+  var tests = { pending: function (r) { return r.pending > 0; }, short: function (r) { return r.short > 0; }, damaged: function (r) { return r.damaged > 0; } };
+  document.getElementById('only').innerHTML = [['', 'All'], ['pending', 'Pending'], ['short', 'Short'], ['damaged', 'Damaged']].map(function (c) {
+    return '<button class="' + (f.only === c[0] ? 'on' : '') + '" onclick="onlyShow(\'' + c[0] + '\')">' + c[1] + '</button>';
+  }).join('');
+  if (f.only) rows = rows.filter(tests[f.only]);
+  // Biggest problems first.
+  rows.sort(function (a, b) { return (b.short + b.pending + b.damaged) - (a.short + a.pending + a.damaged); });
+  var tile = function (label, value, color, note) {
+    return '<div class="tile" style="border-top-color:var(--' + color + ')"><span class="small">' + label + '</span><b>' +
+      Math.round(value).toLocaleString('en-IN') + ' m</b><span class="small">' + note + '</span></div>';
+  };
+  var pct = m.ordered ? Math.round(m.received / m.ordered * 100) : 0;
+  document.getElementById('dash').innerHTML = '<div class="tiles">' + tile('Meters ordered', m.ordered, 'brand', 'in this selection') +
+    tile('Meters received', m.received, 'good', pct + '% of ordered') + tile('Meters pending', m.pending, 'warn', 'open orders') +
+    tile('Meters short', m.short, 'bad', 'closed orders') + '</div>' + progress(m.received, m.ordered) +
+    '<div class="small">Received meters are worked out from the pieces counted. Damaged: about ' + Math.round(m.damaged) + ' m, included in received.</div>' +
+    (rows.length ? '<table><tr><th>Product (pieces)</th><th>Ordered</th><th>Good</th><th>Damaged</th><th>Difference</th></tr>' + rows.map(function (r) {
+      var diff = r.received + r.damaged - r.expected;
+      var badges = (r.short ? pill('short', r.short + ' short') : '') + (r.pending ? ' ' + pill('pending', r.pending + ' pending') : '') +
+        (r.extra ? ' ' + pill('extra', r.extra + ' extra') : '') || pill('done', 'Complete');
+      return '<tr><td>' + esc(r.name) + '<div>' + badges + '</div></td><td>' + r.expected + '</td><td>' + r.received + '</td><td>' +
+        (r.damaged ? pill('dmg', r.damaged) : 0) + '</td><td><b>' + (diff > 0 ? '+' : '') + diff + '</b></td></tr>';
+    }).join('') + '</table>' : '<p class="small">Nothing matches these filters.</p>') +
+    '<div class="card"><b>Damaged prints for accounts</b><div class="small">All damage not yet sent, whatever the filters above.</div>' +
+    (S.debit ? '<button class="main gap" onclick="sharePdf(S.debit)">📤 Share report</button><p><a href="' + esc(S.debit.url) +
+      '" target="_blank">Open PDF in Drive</a></p><button onclick="debitSent()">Mark as sent to accounts</button>'
+      : '<button class="gap" onclick="makeDebit()">Create debit note report</button>') + '</div>';
+}
+function makeDebit() { call('debitNote', [S.pin], function (r) { S.debit = r; dashData(); }); }
+function debitSent() {
+  if (!confirm('Has accounts received this report? These items will not appear again.')) return;
+  call('markDebitSent', [S.pin, S.debit.ids], function () { S.debit = null; dashData(); toast('Marked as sent'); });
+}
+
+function makePdf() {
+  call('orderPdf', [S.pin, S.open], function (r) { S.pdf = r; render(); });
+}
+function sharePdf(pdf) {
+  var bytes = Uint8Array.from(atob(pdf.base64), function (c) { return c.charCodeAt(0); });
+  var file = new File([bytes], pdf.name, { type: 'application/pdf' });
+  var fail = function (e) {
+    if (e && e.name === 'AbortError') return;
+    toast('This phone cannot share from here. Tap "Open PDF in Drive", then share it.');
+  };
+  if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file] }).catch(fail);
+  else fail();
+}
+render();
+</script>
+</body>
+</html>
